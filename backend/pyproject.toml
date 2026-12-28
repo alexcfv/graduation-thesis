@@ -1,0 +1,16 @@
+[project]
+name = "nbody-backend"
+version = "0.1.0"
+description = "N-body gravitational simulation backend"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "numpy",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "httpx",
+]
