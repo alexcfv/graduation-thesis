@@ -1,7 +1,9 @@
 import './style.css'
 import type { PresetInfo, StateMsg } from './types'
 import { SimSocket } from './ws'
-import { drawScene, fitCamera } from './render'
+import { drawScene, type RenderOptions } from './render'
+import { Camera } from './camera'
+import { TrailStore } from './trails'
 
 const canvas = document.getElementById('canvas') as HTMLCanvasElement
 const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
@@ -12,12 +14,30 @@ const speedInput = document.getElementById('speed') as HTMLInputElement
 const speedLabel = document.getElementById('speedLabel') as HTMLElement
 const clockEl = document.getElementById('clock') as HTMLElement
 const connEl = document.getElementById('conn') as HTMLElement
+const focusSelect = document.getElementById('focus') as HTMLSelectElement
+const fitBtn = document.getElementById('fit') as HTMLButtonElement
+const velChk = document.getElementById('velChk') as HTMLInputElement
+const velScale = document.getElementById('velScale') as HTMLInputElement
+const accChk = document.getElementById('accChk') as HTMLInputElement
+const accScale = document.getElementById('accScale') as HTMLInputElement
 
 const SPEED_MIN_DAYS = 0.1
 const SPEED_RATIO = 3650
 
+const cam = new Camera()
+const trails = new TrailStore(3000)
+const opts: RenderOptions = {
+  showVelocity: true,
+  velocityScale: 1,
+  showAcceleration: false,
+  accelerationScale: 1,
+}
+
 let state: StateMsg | null = null
+let bodySig = ''
 let dragging = false
+let lastX = 0
+let lastY = 0
 
 const socket = new SimSocket(onState, onStatus)
 
@@ -50,10 +70,34 @@ function onState(s: StateMsg): void {
   playBtn.textContent = s.running ? 'Pause' : 'Play'
   clockEl.textContent = fmtTime(s.t)
   presetSelect.value = s.preset
+
+  const sig = `${s.preset}|${s.bodies.map((b) => b.name).join(',')}`
+  if (sig !== bodySig) {
+    bodySig = sig
+    rebuildFocusOptions(s)
+    cam.focusBody(s.bodies.length > 0 ? 0 : null)
+    focusSelect.value = '0'
+  }
+
+  trails.push(s)
   if (!dragging) {
     speedInput.value = String(Math.round(daysToSlider(s.speed)))
     speedLabel.textContent = fmtSpeed(s.speed)
   }
+}
+
+function rebuildFocusOptions(s: StateMsg): void {
+  focusSelect.innerHTML = ''
+  s.bodies.forEach((b, i) => {
+    const opt = document.createElement('option')
+    opt.value = String(i)
+    opt.textContent = b.name
+    focusSelect.appendChild(opt)
+  })
+  const free = document.createElement('option')
+  free.value = 'free'
+  free.textContent = 'Free camera'
+  focusSelect.appendChild(free)
 }
 
 async function loadPresets(): Promise<void> {
@@ -67,6 +111,23 @@ async function loadPresets(): Promise<void> {
   }
 }
 
+function findBodyAt(sx: number, sy: number): number | null {
+  if (!state) return null
+  let best = -1
+  let bestDist = Infinity
+  for (let i = 0; i < state.bodies.length; i++) {
+    const b = state.bodies[i]
+    const [bx, by] = cam.worldToScreen(b.pos[0], b.pos[1], cssW, cssH)
+    const d = Math.hypot(bx - sx, by - sy)
+    const threshold = Math.max(12, b.radius + 6)
+    if (d < threshold && d < bestDist) {
+      best = i
+      bestDist = d
+    }
+  }
+  return best >= 0 ? best : null
+}
+
 playBtn.addEventListener('click', () => {
   if (state?.running) socket.send({ type: 'pause' })
   else socket.send({ type: 'play' })
@@ -76,6 +137,31 @@ resetBtn.addEventListener('click', () => socket.send({ type: 'reset' }))
 
 presetSelect.addEventListener('change', () => {
   socket.send({ type: 'preset', id: presetSelect.value })
+})
+
+fitBtn.addEventListener('click', () => {
+  if (state) {
+    cam.fit(state.bodies, cssW, cssH)
+    focusSelect.value = 'free'
+  }
+})
+
+focusSelect.addEventListener('change', () => {
+  if (focusSelect.value === 'free') cam.focusBody(null)
+  else cam.focusBody(Number(focusSelect.value))
+})
+
+velChk.addEventListener('change', () => {
+  opts.showVelocity = velChk.checked
+})
+velScale.addEventListener('input', () => {
+  opts.velocityScale = Number(velScale.value)
+})
+accChk.addEventListener('change', () => {
+  opts.showAcceleration = accChk.checked
+})
+accScale.addEventListener('input', () => {
+  opts.accelerationScale = Number(accScale.value)
 })
 
 speedInput.addEventListener('pointerdown', () => {
@@ -88,6 +174,42 @@ speedInput.addEventListener('input', () => {
   const days = sliderToDays(Number(speedInput.value))
   speedLabel.textContent = fmtSpeed(days)
   socket.send({ type: 'speed', value: days })
+})
+
+canvas.addEventListener(
+  'wheel',
+  (e: WheelEvent) => {
+    e.preventDefault()
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
+    cam.zoomAt(e.offsetX, e.offsetY, factor, cssW, cssH)
+  },
+  { passive: false },
+)
+
+canvas.addEventListener('pointerdown', (e: PointerEvent) => {
+  canvas.setPointerCapture(e.pointerId)
+  lastX = e.offsetX
+  lastY = e.offsetY
+})
+
+canvas.addEventListener('pointermove', (e: PointerEvent) => {
+  if (e.buttons !== 1) return
+  const dx = e.offsetX - lastX
+  const dy = e.offsetY - lastY
+  lastX = e.offsetX
+  lastY = e.offsetY
+  if (dx !== 0 || dy !== 0) {
+    cam.panBy(dx, dy)
+    focusSelect.value = 'free'
+  }
+})
+
+canvas.addEventListener('dblclick', (e: MouseEvent) => {
+  const i = findBodyAt(e.offsetX, e.offsetY)
+  if (i !== null) {
+    cam.focusBody(i)
+    focusSelect.value = String(i)
+  }
 })
 
 let cssW = 0
@@ -106,7 +228,8 @@ window.addEventListener('resize', resize)
 
 function frame(): void {
   if (state && cssW > 0 && cssH > 0) {
-    drawScene(ctx, state, fitCamera(state, cssW, cssH), cssW, cssH)
+    cam.follow(state.bodies)
+    drawScene(ctx, state, cam, trails, opts, cssW, cssH)
   }
   requestAnimationFrame(frame)
 }

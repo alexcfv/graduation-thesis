@@ -18,6 +18,16 @@
       <span id="clock" class="mono">T+ 0.00 d</span>
       <span id="conn">connecting...</span>
     </div>
+    <div id="viewbar">
+      <label for="focus">Focus</label>
+      <select id="focus"></select>
+      <button id="fit">Fit</button>
+      <div class="spacer"></div>
+      <label class="chk"><input type="checkbox" id="velChk" checked /> Velocity</label>
+      <input type="range" id="velScale" min="0" max="10" step="0.1" value="1" class="small" />
+      <label class="chk"><input type="checkbox" id="accChk" /> Acceleration</label>
+      <input type="range" id="accScale" min="0" max="10" step="0.1" value="1" class="small" />
+    </div>
     <canvas id="canvas"></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>
