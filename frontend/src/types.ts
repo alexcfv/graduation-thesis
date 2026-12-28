@@ -8,6 +8,17 @@ export interface BodyState {
   acc: [number, number]
 }
 
+export interface VerifInfo {
+  i: number
+  j: number
+  names: [string, string]
+  theta: number
+  periods: number[]
+  last_period: number | null
+  mean_period: number | null
+  theory_period: number
+}
+
 export interface StateMsg {
   type: 'state'
   t: number
@@ -22,6 +33,7 @@ export interface StateMsg {
   P: number
   L: number
   bodies: BodyState[]
+  verif?: VerifInfo
 }
 
 export type ClientMsg =
@@ -34,6 +46,7 @@ export type ClientMsg =
   | { type: 'add'; name: string; mass: number; pos: [number, number]; vel: [number, number] }
   | { type: 'remove'; index: number }
   | { type: 'params'; h?: number; eps?: number }
+  | { type: 'verify'; i: number | null; j?: number }
 
 export interface PresetInfo {
   id: string

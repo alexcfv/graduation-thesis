@@ -29,6 +29,20 @@
       <input type="range" id="accScale" min="0" max="10" step="0.1" value="1" class="small" />
     </div>
     <canvas id="canvas"></canvas>
+    <div id="diag">
+      <div class="diagTitle">Diagnostics</div>
+      <div class="diagRow"><span>dE/E0</span><span id="dE" class="mono"></span></div>
+      <div class="diagRow"><span>|P|, kg m/s</span><span id="dP" class="mono"></span></div>
+      <div class="diagRow"><span>|L|, kg m2/s</span><span id="dL" class="mono"></span></div>
+      <canvas id="chart" width="256" height="90"></canvas>
+      <div id="verif" hidden>
+        <div class="diagTitle" id="verifTitle"></div>
+        <div class="diagRow"><span>theory T</span><span id="verifTheory" class="mono"></span></div>
+        <div class="diagRow"><span>measured T</span><span id="verifMeasured" class="mono"></span></div>
+        <div class="diagRow"><span>orbits done</span><span id="verifRevs" class="mono"></span></div>
+        <div id="verifBarWrap"><div id="verifBar"></div></div>
+      </div>
+    </div>
     <div id="panel">
       <div id="panelTitle" class="mono">No body selected</div>
       <button id="addBodyBtn" class="wide">+ Add body</button>

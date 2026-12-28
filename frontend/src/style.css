@@ -237,3 +237,71 @@ input[type='range'].small {
   border-color: #663344;
   color: #e07a7a;
 }
+
+#diag {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  width: 280px;
+  background: rgba(13, 13, 24, 0.94);
+  border: 1px solid #333355;
+  border-radius: 10px;
+  padding: 10px 12px;
+  z-index: 2;
+  font-size: 12px;
+}
+
+.diagTitle {
+  color: #e8e8f0;
+  font-size: 13px;
+  margin: 4px 0 6px;
+}
+
+.diagRow {
+  display: flex;
+  justify-content: space-between;
+  color: #8888a8;
+  margin: 2px 0;
+}
+
+.diagRow .mono {
+  color: #c8c8e0;
+}
+
+#dE {
+  color: #7ec8a0;
+}
+
+#chart {
+  width: 100%;
+  height: 90px;
+  margin-top: 6px;
+  background: #0a0a14;
+  border: 1px solid #22223a;
+  border-radius: 6px;
+}
+
+#verif {
+  margin-top: 8px;
+  border-top: 1px solid #22223a;
+  padding-top: 4px;
+}
+
+#verif[hidden] {
+  display: none;
+}
+
+#verifBarWrap {
+  height: 4px;
+  background: #1a1a2e;
+  border-radius: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+#verifBar {
+  height: 100%;
+  width: 0%;
+  background: #7ec8a0;
+  border-radius: 2px;
+}

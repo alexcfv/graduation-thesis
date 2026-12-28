@@ -5,6 +5,7 @@ import { drawScene, type RenderOptions } from './render'
 import { Camera } from './camera'
 import { TrailStore } from './trails'
 import { EditorPanel } from './panel'
+import { Diagnostics } from './charts'
 
 const canvas = document.getElementById('canvas') as HTMLCanvasElement
 const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
@@ -45,6 +46,7 @@ let lastY = 0
 
 const socket = new SimSocket(onState, onStatus)
 const panel = new EditorPanel((msg) => socket.send(msg))
+const diag = new Diagnostics()
 
 function sliderToDays(value: number): number {
   return SPEED_MIN_DAYS * SPEED_RATIO ** (value / 1000)
@@ -97,6 +99,7 @@ function onState(s: StateMsg): void {
 
   trails.push(s)
   panel.refresh(s)
+  diag.update(s)
   if (panel.pendingAddName) {
     const idx = s.bodies.findIndex((b) => b.name === panel.pendingAddName)
     if (idx >= 0) panel.select(idx)

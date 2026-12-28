@@ -9,6 +9,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.staticfiles import StaticFiles
 
 from presets import PRESETS, BodyDef, to_simulation
+from physics import G
 
 DAY = 86400.0
 TICK = 1.0 / 30.0
@@ -50,6 +51,13 @@ class Session:
         self.e0 = 0.0
         self.remainder = 0.0
         self.added_count = 0
+        self.track_i: int | None = None
+        self.track_j: int | None = None
+        self.track_theta = 0.0
+        self.track_prev: float | None = None
+        self.track_t0 = 0.0
+        self.periods: list[float] = []
+        self.theory_period = 0.0
         self.load(DEFAULT_PRESET)
 
     def load(self, preset_id: str) -> None:
@@ -61,6 +69,12 @@ class Session:
         self.bodies = list(self.preset.bodies)
         self.e0 = self.sim.energy()
         self.remainder = 0.0
+        self.track_i = None
+        self.track_j = None
+        if len(self.bodies) == 2:
+            masses = self.sim.mass
+            lighter = 0 if masses[0] <= masses[1] else 1
+            self.start_tracking(lighter, 1 - lighter)
         self.dirty = True
 
     def set_speed_days(self, days: float) -> None:
@@ -77,8 +91,52 @@ class Session:
         else:
             n = n_full
             self.remainder = target - n * self.sim.h
+        self._advance_steps(n)
+
+    def _advance_steps(self, n: int) -> None:
         for _ in range(n):
             self.sim.step()
+            if self.track_i is not None:
+                self._track_step()
+
+    def start_tracking(self, i: int, j: int) -> bool:
+        n = len(self.bodies)
+        if not (0 <= i < n and 0 <= j < n and i != j):
+            return False
+        self.track_i = i
+        self.track_j = j
+        self._reset_tracking()
+        return True
+
+    def stop_tracking(self) -> None:
+        self.track_i = None
+        self.track_j = None
+
+    def _reset_tracking(self) -> None:
+        if self.track_i is None or self.track_j is None:
+            return
+        d = self.sim.pos[self.track_i] - self.sim.pos[self.track_j]
+        r0 = float(np.linalg.norm(d))
+        mu = G * float(self.sim.mass[self.track_i] + self.sim.mass[self.track_j])
+        self.theory_period = 2.0 * math.pi * math.sqrt(r0**3 / mu)
+        self.track_theta = 0.0
+        self.track_prev = None
+        self.track_t0 = self.sim.t
+        self.periods = []
+
+    def _track_step(self) -> None:
+        d = self.sim.pos[self.track_i] - self.sim.pos[self.track_j]
+        cur = math.atan2(float(d[1]), float(d[0]))
+        if self.track_prev is not None:
+            delta = (cur - self.track_prev + math.pi) % (2.0 * math.pi) - math.pi
+            self.track_theta += delta
+        self.track_prev = cur
+        if abs(self.track_theta) >= 2.0 * math.pi:
+            self.periods.append(self.sim.t - self.track_t0)
+            if len(self.periods) > 5:
+                self.periods = self.periods[-5:]
+            self.track_theta = 0.0
+            self.track_t0 = self.sim.t
 
     def handle(self, msg: dict) -> None:
         mtype = msg.get('type')
@@ -106,6 +164,18 @@ class Session:
                 return
         elif mtype == 'params':
             self._apply_params(msg)
+        elif mtype == 'verify':
+            i = msg.get('i')
+            if i is None:
+                self.stop_tracking()
+            else:
+                try:
+                    j = int(msg['j'])
+                    i = int(i)
+                except (KeyError, TypeError, ValueError):
+                    return
+                if not self.start_tracking(i, j):
+                    return
         else:
             return
         self.dirty = True
@@ -139,6 +209,8 @@ class Session:
             target[i, 1] = y
         self.sim.recompute()
         self.e0 = self.sim.energy()
+        if self.track_i is not None:
+            self._reset_tracking()
         return True
 
     def _apply_add(self, msg: dict) -> bool:
@@ -165,6 +237,8 @@ class Session:
         self.bodies.append(BodyDef(name, mass, color, radius, (x, y), (vx, vy)))
         self.sim.recompute()
         self.e0 = self.sim.energy()
+        if self.track_i is not None:
+            self._reset_tracking()
         return True
 
     def _apply_remove(self, msg: dict) -> bool:
@@ -180,6 +254,7 @@ class Session:
         del self.bodies[i]
         self.sim.recompute()
         self.e0 = self.sim.energy()
+        self.stop_tracking()
         return True
 
     def _apply_params(self, msg: dict) -> None:
@@ -199,6 +274,8 @@ class Session:
                 self.sim.eps = eps
                 self.sim.recompute()
                 self.e0 = self.sim.energy()
+                if self.track_i is not None:
+                    self._reset_tracking()
 
     def _unique_name(self, base: str) -> str:
         names = {b.name for b in self.bodies}
@@ -222,7 +299,7 @@ class Session:
                 'vel': [float(vel[0]), float(vel[1])],
                 'acc': [float(acc[0]), float(acc[1])],
             })
-        return {
+        payload = {
             'type': 'state',
             't': float(sim.t),
             'steps': sim.steps,
@@ -237,6 +314,19 @@ class Session:
             'L': sim.angular_momentum(),
             'bodies': bodies,
         }
+        if self.track_i is not None and self.track_j is not None:
+            periods = [float(p) for p in self.periods]
+            payload['verif'] = {
+                'i': self.track_i,
+                'j': self.track_j,
+                'names': [self.bodies[self.track_i].name, self.bodies[self.track_j].name],
+                'theta': self.track_theta,
+                'periods': periods,
+                'last_period': periods[-1] if periods else None,
+                'mean_period': sum(periods) / len(periods) if periods else None,
+                'theory_period': float(self.theory_period),
+            }
+        return payload
 
 
 @app.websocket('/ws')

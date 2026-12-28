@@ -204,17 +204,18 @@ function drawScaleBar(
   const nice = niceNumber(targetAu)
   const px = nice * AU * cam.scale
   if (px < 20 || px > w) return
-  const x0 = 24
+  const x1 = w - 24
+  const x0 = x1 - px
   const y = h - 24
   ctx.strokeStyle = 'rgba(232, 232, 240, 0.7)'
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.moveTo(x0, y)
-  ctx.lineTo(x0 + px, y)
+  ctx.lineTo(x1, y)
   ctx.moveTo(x0, y - 5)
   ctx.lineTo(x0, y + 5)
-  ctx.moveTo(x0 + px, y - 5)
-  ctx.lineTo(x0 + px, y + 5)
+  ctx.moveTo(x1, y - 5)
+  ctx.lineTo(x1, y + 5)
   ctx.stroke()
   ctx.font = '12px ui-monospace, monospace'
   ctx.fillStyle = 'rgba(232, 232, 240, 0.7)'
