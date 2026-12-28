@@ -29,6 +29,65 @@
       <input type="range" id="accScale" min="0" max="10" step="0.1" value="1" class="small" />
     </div>
     <canvas id="canvas"></canvas>
+    <div id="panel">
+      <div id="panelTitle" class="mono">No body selected</div>
+      <button id="addBodyBtn" class="wide">+ Add body</button>
+      <div id="hint">Click a body in the scene to edit its parameters in real time.</div>
+      <div id="bodySection" class="hidden">
+        <div id="nameRow" class="field hidden">
+          <label for="fName">name</label>
+          <input id="fName" type="text" value="Body" />
+        </div>
+        <div class="field">
+          <label for="fMass">mass, kg</label>
+          <input id="fMass" type="number" step="any" />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="fX">x, m</label>
+            <input id="fX" type="number" step="any" />
+          </div>
+          <div class="field">
+            <label for="fY">y, m</label>
+            <input id="fY" type="number" step="any" />
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="fVx">vx, m/s</label>
+            <input id="fVx" type="number" step="any" />
+          </div>
+          <div class="field">
+            <label for="fVy">vy, m/s</label>
+            <input id="fVy" type="number" step="any" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="fSpeed">|v| <span id="vMag" class="mono"></span></label>
+          <input id="fSpeed" type="range" min="0" max="60000" step="10" />
+        </div>
+        <div class="field">
+          <label for="fDir">direction <span id="vDir" class="mono"></span></label>
+          <input id="fDir" type="range" min="0" max="359" step="1" />
+        </div>
+        <div class="btnrow">
+          <button id="removeBtn" class="hidden">Remove</button>
+          <button id="createBtn" class="hidden">Create</button>
+          <button id="cancelBtn" class="hidden">Cancel</button>
+        </div>
+      </div>
+      <hr />
+      <div class="row2">
+        <div class="field">
+          <label for="fH">step h, s</label>
+          <input id="fH" type="number" step="any" />
+        </div>
+        <div class="field">
+          <label for="fEps">softening eps, m</label>
+          <input id="fEps" type="number" step="any" min="0" />
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

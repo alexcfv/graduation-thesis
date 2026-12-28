@@ -30,6 +30,10 @@ export type ClientMsg =
   | { type: 'speed'; value: number }
   | { type: 'preset'; id: string }
   | { type: 'reset' }
+  | { type: 'edit'; index: number; mass: number; pos: [number, number]; vel: [number, number] }
+  | { type: 'add'; name: string; mass: number; pos: [number, number]; vel: [number, number] }
+  | { type: 'remove'; index: number }
+  | { type: 'params'; h?: number; eps?: number }
 
 export interface PresetInfo {
   id: string

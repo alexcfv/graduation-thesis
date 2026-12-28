@@ -1,4 +1,5 @@
 import asyncio
+import math
 import time
 from contextlib import suppress
 from pathlib import Path
@@ -7,7 +8,7 @@ import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.staticfiles import StaticFiles
 
-from presets import PRESETS, to_simulation
+from presets import PRESETS, BodyDef, to_simulation
 
 DAY = 86400.0
 TICK = 1.0 / 30.0
@@ -16,6 +17,11 @@ SPEED_MIN_DAYS = 0.1
 SPEED_MAX_DAYS = 365.0
 DEFAULT_SPEED_DAYS = 2.0
 DEFAULT_PRESET = 'solar-system'
+H_MIN = 1.0
+H_MAX = 86400.0
+EPS_MAX = 1e10
+
+PALETTE = ('#e07a7a', '#7ec8a0', '#c9a0dc', '#e0c07a', '#7adbe0', '#e08a5b', '#a0e07a', '#dc7ab8')
 
 app = FastAPI(title='N-Body Simulation')
 
@@ -40,8 +46,10 @@ class Session:
         self.preset_id = ''
         self.sim = None
         self.preset = None
+        self.bodies: list[BodyDef] = []
         self.e0 = 0.0
         self.remainder = 0.0
+        self.added_count = 0
         self.load(DEFAULT_PRESET)
 
     def load(self, preset_id: str) -> None:
@@ -50,6 +58,7 @@ class Session:
         self.preset_id = preset_id
         self.preset = PRESETS[preset_id]
         self.sim = to_simulation(self.preset)
+        self.bodies = list(self.preset.bodies)
         self.e0 = self.sim.energy()
         self.remainder = 0.0
         self.dirty = True
@@ -86,17 +95,127 @@ class Session:
             self.load(str(msg.get('id')))
         elif mtype == 'reset':
             self.load(self.preset_id)
+        elif mtype == 'edit':
+            if not self._apply_edit(msg):
+                return
+        elif mtype == 'add':
+            if not self._apply_add(msg):
+                return
+        elif mtype == 'remove':
+            if not self._apply_remove(msg):
+                return
+        elif mtype == 'params':
+            self._apply_params(msg)
         else:
             return
         self.dirty = True
 
+    def _apply_edit(self, msg: dict) -> bool:
+        try:
+            i = int(msg['index'])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if not (0 <= i < len(self.bodies)):
+            return False
+        if 'mass' in msg:
+            try:
+                mass = float(msg['mass'])
+            except (TypeError, ValueError):
+                return False
+            if not (math.isfinite(mass) and mass > 0.0):
+                return False
+            self.sim.mass[i] = mass
+        for key, target in (('pos', self.sim.pos), ('vel', self.sim.vel)):
+            if key not in msg:
+                continue
+            try:
+                x = float(msg[key][0])
+                y = float(msg[key][1])
+            except (TypeError, ValueError, IndexError, KeyError):
+                return False
+            if not (math.isfinite(x) and math.isfinite(y)):
+                return False
+            target[i, 0] = x
+            target[i, 1] = y
+        self.sim.recompute()
+        self.e0 = self.sim.energy()
+        return True
+
+    def _apply_add(self, msg: dict) -> bool:
+        try:
+            mass = float(msg.get('mass', 1e22))
+            x = float(msg.get('pos', (0.0, 0.0))[0])
+            y = float(msg.get('pos', (0.0, 0.0))[1])
+            vx = float(msg.get('vel', (0.0, 0.0))[0])
+            vy = float(msg.get('vel', (0.0, 0.0))[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            return False
+        if not all(math.isfinite(v) for v in (mass, x, y, vx, vy)):
+            return False
+        if mass <= 0.0:
+            return False
+        self.added_count += 1
+        base = str(msg.get('name') or '').strip() or f'Body {self.added_count}'
+        name = self._unique_name(base)
+        color = PALETTE[(len(self.bodies) + self.added_count) % len(PALETTE)]
+        radius = min(12.0, max(2.5, 3.0 + math.log10(max(mass, 1.0) / 1e20)))
+        self.sim.mass = np.append(self.sim.mass, mass)
+        self.sim.pos = np.vstack([self.sim.pos, [x, y]])
+        self.sim.vel = np.vstack([self.sim.vel, [vx, vy]])
+        self.bodies.append(BodyDef(name, mass, color, radius, (x, y), (vx, vy)))
+        self.sim.recompute()
+        self.e0 = self.sim.energy()
+        return True
+
+    def _apply_remove(self, msg: dict) -> bool:
+        try:
+            i = int(msg['index'])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if not (0 <= i < len(self.bodies)) or len(self.bodies) <= 1:
+            return False
+        self.sim.mass = np.delete(self.sim.mass, i)
+        self.sim.pos = np.delete(self.sim.pos, i, axis=0)
+        self.sim.vel = np.delete(self.sim.vel, i, axis=0)
+        del self.bodies[i]
+        self.sim.recompute()
+        self.e0 = self.sim.energy()
+        return True
+
+    def _apply_params(self, msg: dict) -> None:
+        if 'h' in msg:
+            try:
+                h = float(msg['h'])
+            except (TypeError, ValueError):
+                h = None
+            if h is not None and math.isfinite(h) and H_MIN <= h <= H_MAX:
+                self.sim.h = h
+        if 'eps' in msg:
+            try:
+                eps = float(msg['eps'])
+            except (TypeError, ValueError):
+                eps = None
+            if eps is not None and math.isfinite(eps) and 0.0 <= eps <= EPS_MAX:
+                self.sim.eps = eps
+                self.sim.recompute()
+                self.e0 = self.sim.energy()
+
+    def _unique_name(self, base: str) -> str:
+        names = {b.name for b in self.bodies}
+        if base not in names:
+            return base
+        k = 2
+        while f'{base} {k}' in names:
+            k += 1
+        return f'{base} {k}'
+
     def state_payload(self) -> dict:
         sim = self.sim
         bodies = []
-        for b, pos, vel, acc in zip(self.preset.bodies, sim.pos, sim.vel, sim.acc):
+        for b, mass, pos, vel, acc in zip(self.bodies, sim.mass, sim.pos, sim.vel, sim.acc):
             bodies.append({
                 'name': b.name,
-                'mass': float(b.mass),
+                'mass': float(mass),
                 'color': b.color,
                 'radius': b.display_radius,
                 'pos': [float(pos[0]), float(pos[1])],

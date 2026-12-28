@@ -15,6 +15,7 @@ export interface RenderOptions {
   velocityScale: number
   showAcceleration: boolean
   accelerationScale: number
+  selected: number | null
 }
 
 export function hexToRgba(hex: string, alpha: number): string {
@@ -38,7 +39,7 @@ export function drawScene(
   )
 
   drawTrails(ctx, state, cam, trails, w, h)
-  drawBodies(ctx, state, screen)
+  drawBodies(ctx, state, screen, opts.selected)
   drawLabels(ctx, state, screen)
   if (opts.showVelocity) drawVectors(ctx, state, screen, 'vel', opts.velocityScale)
   if (opts.showAcceleration) drawVectors(ctx, state, screen, 'acc', opts.accelerationScale)
@@ -54,10 +55,10 @@ function drawTrails(
   h: number,
 ): void {
   ctx.lineWidth = 1
-  for (let i = 0; i < state.bodies.length; i++) {
-    const points = trails.get(i)
+  for (const b of state.bodies) {
+    const points = trails.get(b.name)
     if (points.length < 2) continue
-    ctx.strokeStyle = hexToRgba(state.bodies[i].color, 0.35)
+    ctx.strokeStyle = hexToRgba(b.color, 0.35)
     ctx.beginPath()
     let lastX = -1e9
     let lastY = -1e9
@@ -84,6 +85,7 @@ function drawBodies(
   ctx: CanvasRenderingContext2D,
   state: StateMsg,
   screen: [number, number][],
+  selected: number | null,
 ): void {
   for (let i = 0; i < state.bodies.length; i++) {
     const b = state.bodies[i]
@@ -103,6 +105,15 @@ function drawBodies(
     ctx.arc(sx, sy, b.radius, 0, Math.PI * 2)
     ctx.fillStyle = b.color
     ctx.fill()
+    if (i === selected) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([4, 3])
+      ctx.beginPath()
+      ctx.arc(sx, sy, b.radius + 6, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
   }
 }
 

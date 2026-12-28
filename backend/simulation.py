@@ -30,6 +30,9 @@ class Simulation:
         self.t += self.h
         self.steps += 1
 
+    def recompute(self) -> None:
+        self.acc = accelerations(self.pos, self.mass, self.eps)
+
     def energy(self) -> float:
         return total_energy(self.pos, self.vel, self.mass, self.eps)
 

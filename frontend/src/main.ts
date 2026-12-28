@@ -4,6 +4,7 @@ import { SimSocket } from './ws'
 import { drawScene, type RenderOptions } from './render'
 import { Camera } from './camera'
 import { TrailStore } from './trails'
+import { EditorPanel } from './panel'
 
 const canvas = document.getElementById('canvas') as HTMLCanvasElement
 const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
@@ -31,15 +32,19 @@ const opts: RenderOptions = {
   velocityScale: 1,
   showAcceleration: false,
   accelerationScale: 1,
+  selected: null,
 }
 
 let state: StateMsg | null = null
+let lastPreset = ''
 let bodySig = ''
-let dragging = false
+let speedDragging = false
+let dragDist = 0
 let lastX = 0
 let lastY = 0
 
 const socket = new SimSocket(onState, onStatus)
+const panel = new EditorPanel((msg) => socket.send(msg))
 
 function sliderToDays(value: number): number {
   return SPEED_MIN_DAYS * SPEED_RATIO ** (value / 1000)
@@ -72,15 +77,32 @@ function onState(s: StateMsg): void {
   presetSelect.value = s.preset
 
   const sig = `${s.preset}|${s.bodies.map((b) => b.name).join(',')}`
-  if (sig !== bodySig) {
+  if (s.preset !== lastPreset) {
+    lastPreset = s.preset
     bodySig = sig
+    panel.select(null)
     rebuildFocusOptions(s)
     cam.focusBody(s.bodies.length > 0 ? 0 : null)
     focusSelect.value = '0'
+  } else if (sig !== bodySig) {
+    bodySig = sig
+    rebuildFocusOptions(s)
+    if (cam.followIndex !== null && cam.followIndex >= s.bodies.length) {
+      cam.focusBody(null)
+      focusSelect.value = 'free'
+    } else if (cam.followIndex !== null) {
+      focusSelect.value = String(cam.followIndex)
+    }
   }
 
   trails.push(s)
-  if (!dragging) {
+  panel.refresh(s)
+  if (panel.pendingAddName) {
+    const idx = s.bodies.findIndex((b) => b.name === panel.pendingAddName)
+    if (idx >= 0) panel.select(idx)
+    panel.pendingAddName = null
+  }
+  if (!speedDragging) {
     speedInput.value = String(Math.round(daysToSlider(s.speed)))
     speedLabel.textContent = fmtSpeed(s.speed)
   }
@@ -165,10 +187,10 @@ accScale.addEventListener('input', () => {
 })
 
 speedInput.addEventListener('pointerdown', () => {
-  dragging = true
+  speedDragging = true
 })
 speedInput.addEventListener('pointerup', () => {
-  dragging = false
+  speedDragging = false
 })
 speedInput.addEventListener('input', () => {
   const days = sliderToDays(Number(speedInput.value))
@@ -190,6 +212,7 @@ canvas.addEventListener('pointerdown', (e: PointerEvent) => {
   canvas.setPointerCapture(e.pointerId)
   lastX = e.offsetX
   lastY = e.offsetY
+  dragDist = 0
 })
 
 canvas.addEventListener('pointermove', (e: PointerEvent) => {
@@ -198,9 +221,16 @@ canvas.addEventListener('pointermove', (e: PointerEvent) => {
   const dy = e.offsetY - lastY
   lastX = e.offsetX
   lastY = e.offsetY
+  dragDist += Math.hypot(dx, dy)
   if (dx !== 0 || dy !== 0) {
     cam.panBy(dx, dy)
     focusSelect.value = 'free'
+  }
+})
+
+canvas.addEventListener('pointerup', (e: PointerEvent) => {
+  if (dragDist < 5) {
+    panel.select(findBodyAt(e.offsetX, e.offsetY))
   }
 })
 
@@ -229,6 +259,7 @@ window.addEventListener('resize', resize)
 function frame(): void {
   if (state && cssW > 0 && cssH > 0) {
     cam.follow(state.bodies)
+    opts.selected = panel.selected
     drawScene(ctx, state, cam, trails, opts, cssW, cssH)
   }
   requestAnimationFrame(frame)
