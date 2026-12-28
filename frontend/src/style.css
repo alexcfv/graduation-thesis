@@ -3,18 +3,80 @@
   font-family: system-ui, sans-serif;
 }
 
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: #0a0a12;
-  color: #e8e8f0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+* {
+  box-sizing: border-box;
 }
 
-#status {
-  font-weight: bold;
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05050a;
+  color: #e8e8f0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+#controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #0d0d18;
+  border-bottom: 1px solid #22223a;
+  z-index: 1;
+}
+
+#controls button,
+#controls select {
+  background: #1a1a2e;
+  color: #e8e8f0;
+  border: 1px solid #333355;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#controls button:hover,
+#controls select:hover {
+  background: #252540;
+}
+
+#speed {
+  width: 180px;
+  accent-color: #7ec8a0;
+}
+
+.mono {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+
+#conn {
+  font-size: 12px;
+  color: #8888a8;
+}
+
+#conn.ok {
   color: #7ec8a0;
+}
+
+#conn.err {
+  color: #e07a7a;
+}
+
+.spacer {
+  flex: 0 0 24px;
+}
+
+#canvas {
+  flex: 1;
+  display: block;
+  width: 100%;
+  cursor: crosshair;
 }

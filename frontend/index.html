@@ -6,9 +6,19 @@
     <title>N-Body Simulation</title>
   </head>
   <body>
-    <h1>N-Body Simulation</h1>
-    <p>Status: <span id="status">connecting...</span></p>
-    <p id="log">-</p>
+    <div id="controls">
+      <button id="play">Pause</button>
+      <select id="preset"></select>
+      <button id="reset">Reset</button>
+      <div class="spacer"></div>
+      <label for="speed">Speed</label>
+      <input id="speed" type="range" min="0" max="1000" step="1" value="367" />
+      <span id="speedLabel" class="mono">2.0 d/s</span>
+      <div class="spacer"></div>
+      <span id="clock" class="mono">T+ 0.00 d</span>
+      <span id="conn">connecting...</span>
+    </div>
+    <canvas id="canvas"></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
